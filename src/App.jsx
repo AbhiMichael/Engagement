@@ -1,32 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import VenueSection from "./components/VenueSection";
-import ScheduleSection from "./components/ScheduleSection";
-import RsvpSection from "./components/RsvpSection";
-import Family from "./components/Family";
-import Invite from "./components/Invite";
-import InvitationSection from "./components/InvitationSection";
+import { useEffect, useRef, useState, useCallback } from "react";
+import FrameJourney from "./components/FrameJourney";
+import RsvpSection from "./components/rsvp";
 
-const FRAME_SETS = {
-  mobile: {
-    folder: "/images",
-    start: 20,
-    end: 185,
-    fps: 30,
-  },
-  desktop: {
-    folder: "/images_d",
-    start: 1,
-    end: 80,
-    fps: 30,
-  },
-};
 
-const DESKTOP_QUERY = "(min-width: 900px)";
+// Any of these count as "the visitor did something" and unlock real (unmuted) audio.
+const UNLOCK_EVENTS = [
+  "pointerdown",
+  "touchstart",
+  "keydown",
+  "scroll",
+  "wheel",
+];
 
-const framePath = (folder, i) =>
-  `${folder}/frame_${String(i).padStart(2, "0")}.webp`;
-
-const STATIC_IMAGES = [
+// Real project images (used across sections below) that we preload alongside
+// the hero video and music, so the site is actually ready when we reveal it.
+const ASSET_IMAGES = [
   "/church.webp",
   "/church1.webp",
   "/couple.webp",
@@ -41,25 +29,80 @@ const STATIC_IMAGES = [
   "/welcome.webp",
   "/welcome2.webp",
   "/welcomed.webp",
+  "/contessa.webp",
 ];
 
-// Any of these count as "the visitor did something" and unlock real (unmuted) audio.
-const UNLOCK_EVENTS = [
-  "pointerdown",
-  "touchstart",
-  "keydown",
-  "scroll",
-  "wheel",
-];
+// The frame-sequence images used by FrameJourney (page 2). Preloading these
+// here — during the landing-page loading screen — means the browser already
+// has them cached by the time the visitor reaches that page, instead of
+// FrameJourney having to fetch them itself on first paint.
+const JOURNEY_TOTAL_FRAMES = 240;
+const JOURNEY_FRAME_PATH = (i) =>
+  `/images/frame_${String(i).padStart(2, "0")}.webp`;
+const JOURNEY_FRAME_IMAGES = Array.from(
+  { length: JOURNEY_TOTAL_FRAMES },
+  (_, idx) => JOURNEY_FRAME_PATH(idx + 1),
+);
 
-function FallingParticle() {
+// The "welcome" frame sequence that plays after the primary one inside
+// FrameJourney. Preloaded here too, for the same reason as above.
+const WELCOME_TOTAL_FRAMES = 240;
+const WELCOME_FRAME_PATH = (i) =>
+  `/welcome/frame_${String(i).padStart(2, "0")}.webp`;
+const WELCOME_FRAME_IMAGES = Array.from(
+  { length: WELCOME_TOTAL_FRAMES },
+  (_, idx) => WELCOME_FRAME_PATH(idx + 1),
+);
+
+// The on-screen "Loading X%" counter always runs 0 -> 100 over exactly this
+// many ms, purely for display. It is NOT tied to real asset progress.
+const DISPLAY_LOAD_DURATION = 6000;
+const DISPLAY_TICK_MS = 50;
+
+// Small delay after the loader starts fading before the hero text/decor
+// cascades in, so it feels like one continuous reveal.
+const HERO_REVEAL_DELAY = 250;
+
+// How long the hero cascade itself takes to fully finish, from the moment
+// it starts (ornament -> eyebrow -> names -> rule -> date). Kept in sync
+// with the CSS transition-delay values below (last one is the gold rule,
+// at 1.1s delay + 1s duration = 2.1s).
+const HERO_CASCADE_DURATION = 2100;
+
+// Once everything on the landing page is fully displayed, hold on it for
+// this long before sliding into the next page.
+const LANDING_HOLD_DURATION = 4000;
+
+// Page indices for the horizontal track: 0 = landing, 1 = frame journey.
+// RSVP is NOT part of this horizontal track — it's a separate full-screen
+// overlay that slides up from the bottom of the screen (see rsvpOpen /
+// .wc-rsvp-overlay below), reached once the journey sequence finishes.
+const PAGE_LANDING = 0;
+const PAGE_JOURNEY = 1;
+const HORIZONTAL_PAGE_COUNT = 2;
+
+// Wheel/swipe thresholds for the RSVP overlay's own back navigation
+// (scrolling/swiping up while already at its very top slides it back down
+// to reveal the journey page) — mirrors the thresholds FrameJourney itself
+// uses for its back/forward handoffs, kept local here since this overlay
+// isn't scroll-driven the way FrameJourney is.
+const RSVP_BACK_WHEEL_THRESHOLD = -40;
+const RSVP_BACK_TOUCH_THRESHOLD = 50;
+
+// How long the RSVP overlay's slide-up/slide-down transition takes — kept
+// in sync with the .wc-rsvp-overlay transition duration below.
+const RSVP_TRANSITION_LOCK_MS = 1250;
+
+// Gentle falling snow used as the ambient background effect across the
+// landing stage.
+function SnowflakeParticle() {
   const [style, setStyle] = useState({});
 
   useEffect(() => {
     const randomLeft = Math.random() * 100;
     const randomDelay = Math.random() * 8;
-    const randomDuration = 6 + Math.random() * 6;
-    const randomScale = 0.4 + Math.random() * 0.7;
+    const randomDuration = 7 + Math.random() * 7;
+    const randomScale = 0.3 + Math.random() * 0.8;
 
     setStyle({
       left: `${randomLeft}%`,
@@ -71,18 +114,13 @@ function FallingParticle() {
 
   return (
     <svg
-      className="wc-global-petal"
+      className="wc-global-snowflake"
       style={style}
       viewBox="0 0 30 30"
-      fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <path
-        d="M15 5 C22 12 25 18 15 25 C5 18 8 12 15 5 Z"
-        fill="#b8874f"
-        fillOpacity="0.25"
-      />
+      <circle cx="15" cy="15" r="4" fill="#ffffff" fillOpacity="0.85" />
     </svg>
   );
 }
@@ -95,16 +133,16 @@ function SpeakerOnIcon() {
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <polygon points="4 9 8 9 12 5 12 19 8 15 4 15 4 9" fill="#8c6a41" />
+      <polygon points="4 9 8 9 12 5 12 19 8 15 4 15 4 9" fill="#016390" />
       <path
         d="M15.8 8.2a5 5 0 0 1 0 7.6"
-        stroke="#8c6a41"
+        stroke="#016390"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
       <path
         d="M18.3 5.6a9 9 0 0 1 0 12.8"
-        stroke="#8c6a41"
+        stroke="#016390"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
@@ -120,13 +158,13 @@ function SpeakerOffIcon() {
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <polygon points="4 9 8 9 12 5 12 19 8 15 4 15 4 9" fill="#8c6a41" />
+      <polygon points="4 9 8 9 12 5 12 19 8 15 4 15 4 9" fill="#016390" />
       <line
         x1="16.2"
         y1="9"
         x2="21.5"
         y2="15"
-        stroke="#8c6a41"
+        stroke="#016390"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
@@ -135,7 +173,7 @@ function SpeakerOffIcon() {
         y1="9"
         x2="16.2"
         y2="15"
-        stroke="#8c6a41"
+        stroke="#016390"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
@@ -143,38 +181,102 @@ function SpeakerOffIcon() {
   );
 }
 
+// Small decorative interlocking wedding rings with a flower blossom resting
+// above them and thin leaf sprigs on either side — used above the hero names.
+function RingsIcon() {
+  return (
+    <svg
+      className="wc-hero__ornament"
+      viewBox="0 0 64 46"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      {/* Interlocking rings */}
+      <circle cx="24" cy="26" r="11" stroke="#c9a66b" strokeWidth="1.6" />
+      <circle cx="40" cy="26" r="11" stroke="#c9a66b" strokeWidth="1.6" />
+      {/* Flower blossom resting above the rings */}
+      <g transform="translate(32,9)">
+        <circle cx="0" cy="-3" r="2.1" fill="#c9a66b" fillOpacity="0.85" />
+        <circle cx="2.7" cy="-1" r="2.1" fill="#c9a66b" fillOpacity="0.85" />
+        <circle cx="1.7" cy="2.2" r="2.1" fill="#c9a66b" fillOpacity="0.85" />
+        <circle cx="-1.7" cy="2.2" r="2.1" fill="#c9a66b" fillOpacity="0.85" />
+        <circle cx="-2.7" cy="-1" r="2.1" fill="#c9a66b" fillOpacity="0.85" />
+        <circle cx="0" cy="0" r="1.4" fill="#8c6a41" />
+      </g>
+      {/* Thin leaf sprigs either side */}
+      <path
+        d="M11 30 C6 32 4 36 1 37"
+        stroke="#c9a66b"
+        strokeWidth="1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M53 30 C58 32 60 36 63 37"
+        stroke="#c9a66b"
+        strokeWidth="1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14 33 C11 34 10 36 9 38"
+        stroke="#c9a66b"
+        strokeWidth="0.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M50 33 C53 34 54 36 55 38"
+        stroke="#c9a66b"
+        strokeWidth="0.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export default function App() {
-  const canvasRef = useRef(null);
+  const videoRef = useRef(null);
   const heroRef = useRef(null);
-  const loaderRef = useRef(null);
-  const loaderTextRef = useRef(null);
-  const musicHintRef = useRef(null);
-  const contentRef = useRef(null);
-  const hasAutoScrolledRef = useRef(false);
+  const hasSlidRef = useRef(false);
 
   // Background music: Default state is Speaker ON (isMuted = false)
   const audioRef = useRef(null);
   const [isMuted, setIsMuted] = useState(false);
 
-  // Loading-screen hint only: starts as "off" and flips to "on" the moment
-  // the visitor interacts with the page (click/tap/scroll/key), independent
-  // of the real toggle button above.
-  const [hintUnlocked, setHintUnlocked] = useState(false);
-
-  const [isDesktop, setIsDesktop] = useState(
-    () =>
-      typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches,
-  );
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loaderHidden, setLoaderHidden] = useState(false);
+
+  // Purely cosmetic 0->100 counter driven by a 6s clock, independent of
+  // real asset loading below.
+  const [displayPct, setDisplayPct] = useState(0);
+
+  // Controls the hero text/decoration entrance cascade, triggered once
+  // loading is fully done.
+  const [heroVisible, setHeroVisible] = useState(false);
+
+  // Which of the 2 horizontally-tracked pages is currently showing:
+  // 0 = landing, 1 = frame journey. The track's translateX is driven
+  // directly off this (see .wc-track__inner style below).
+  const [page, setPage] = useState(PAGE_LANDING);
+  // True for the duration of a landing<->journey transition — toggles the
+  // "wind blowing through" blur-clear effect on those two panels.
+  const [isTransitioning, setIsTransitioning] = useState(false);
+
+  // Whether the RSVP overlay is currently slid up into view. This is
+  // separate from `page` on purpose: RSVP isn't part of the horizontal
+  // landing/journey track — it's a full-screen overlay that slides up
+  // from the bottom over whatever's currently showing (in practice, the
+  // journey page, since that's the only place it's triggered from).
+  const [rsvpOpen, setRsvpOpen] = useState(false);
+  const [rsvpTransitioning, setRsvpTransitioning] = useState(false);
+
+  // Guards against overlapping triggers while the slide is mid-animation,
+  // and lets a manual swipe cancel the pending auto-timer.
+  const autoTimerRef = useRef(null);
+  const transitionLockRef = useRef(null);
+  const rsvpTransitionLockRef = useRef(null);
+  const TRANSITION_LOCK_MS = 1250; // matches the .wc-track__inner transition + buffer
 
   const upperParticles = Array.from({ length: 25 }, (_, i) => i);
-
-  useEffect(() => {
-    const mq = window.matchMedia(DESKTOP_QUERY);
-    const handleChange = (e) => setIsDesktop(e.matches);
-    mq.addEventListener("change", handleChange);
-    return () => mq.removeEventListener("change", handleChange);
-  }, []);
 
   // ---- Music: warm it up muted immediately, unlock real sound on first interaction ----
   useEffect(() => {
@@ -183,8 +285,6 @@ export default function App() {
 
     audio.volume = 0.5;
 
-    // Keep the icon truthful: reflect what the <audio> element is actually doing,
-    // instead of guessing based on which call we *tried* to make.
     const markPlaying = () => setIsMuted(false);
     const markPaused = () => setIsMuted(true);
     audio.addEventListener("playing", markPlaying);
@@ -203,21 +303,12 @@ export default function App() {
     const unlock = () => {
       tryUnmutedPlay();
       cleanupListeners();
-      setHintUnlocked(true);
     };
 
-    // 1. Silent autoplay is allowed by every browser - start it muted right away so
-    //    it's already running (not stalled) the instant sound gets unlocked.
     audio.muted = true;
     audio.play().catch(() => {});
-
-    // 2. Try for real immediately too, in case this browser/session already has
-    //    autoplay permission (e.g. user has interacted with the site before).
     tryUnmutedPlay();
 
-    // 3. The very first interaction of ANY kind - not just the speaker button -
-    //    unmutes and plays. On mobile this is usually the first scroll/swipe,
-    //    so in practice sound starts within moments of the page loading.
     UNLOCK_EVENTS.forEach((evt) =>
       window.addEventListener(evt, unlock, { once: true, passive: true }),
     );
@@ -242,296 +333,460 @@ export default function App() {
     }
   };
 
+  // ---- Landing video: autoplay once on load ----
   useEffect(() => {
-    const { folder, start, end, fps } = isDesktop
-      ? FRAME_SETS.desktop
-      : FRAME_SETS.mobile;
-    const frameCount = end - start + 1;
-    const frameDurationMs = 1000 / fps;
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = true; // required for reliable autoplay
+    const p = video.play();
+    if (p !== undefined) p.catch(() => {});
+  }, []);
 
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext("2d");
-    const images = {};
-    let canvasSized = false;
-    let rafId = null;
-    let playbackStart = null;
+  // ---- Landing <-> journey horizontal navigation ----
+  const goToPage = useCallback((targetPage, { clearAutoTimer = false } = {}) => {
+    if (transitionLockRef.current) return;
+    if (clearAutoTimer && autoTimerRef.current) {
+      clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
+    if (targetPage !== PAGE_LANDING) hasSlidRef.current = true;
+
+    transitionLockRef.current = true;
+    setPage(targetPage);
+    setIsTransitioning(true);
+    setTimeout(() => {
+      transitionLockRef.current = false;
+      setIsTransitioning(false);
+    }, TRANSITION_LOCK_MS);
+  }, []);
+
+  const slideToJourney = useCallback(
+    () => goToPage(PAGE_JOURNEY, { clearAutoTimer: true }),
+    [goToPage],
+  );
+  const slideToLanding = useCallback(() => goToPage(PAGE_LANDING), [goToPage]);
+
+  // ---- RSVP overlay: slides up from the bottom of the screen over the
+  // journey page, and back down again — independent of the horizontal
+  // landing/journey track above. ----
+  const setRsvpVisible = useCallback((open) => {
+    if (rsvpTransitionLockRef.current) return;
+    rsvpTransitionLockRef.current = true;
+    setRsvpOpen(open);
+    setRsvpTransitioning(true);
+    setTimeout(() => {
+      rsvpTransitionLockRef.current = false;
+      setRsvpTransitioning(false);
+    }, RSVP_TRANSITION_LOCK_MS);
+  }, []);
+
+  const openRsvp = useCallback(() => setRsvpVisible(true), [setRsvpVisible]);
+  const closeRsvp = useCallback(() => setRsvpVisible(false), [setRsvpVisible]);
+
+  // ---- Landing panel: swipe up / scroll down jumps straight to the journey page ----
+  const landingTouchStartYRef = useRef(null);
+  const FORWARD_WHEEL_THRESHOLD = 40;
+  const FORWARD_TOUCH_THRESHOLD = 50;
+
+  function handleLandingWheel(e) {
+    if (page !== PAGE_LANDING) return;
+    if (e.deltaY > FORWARD_WHEEL_THRESHOLD) slideToJourney();
+  }
+  function handleLandingTouchStart(e) {
+    landingTouchStartYRef.current = e.touches[0].clientY;
+  }
+  function handleLandingTouchMove(e) {
+    if (page !== PAGE_LANDING || landingTouchStartYRef.current == null) return;
+    const dy = landingTouchStartYRef.current - e.touches[0].clientY;
+    if (dy > FORWARD_TOUCH_THRESHOLD) {
+      slideToJourney();
+      landingTouchStartYRef.current = null;
+    }
+  }
+  function handleLandingTouchEnd() {
+    landingTouchStartYRef.current = null;
+  }
+
+  // ---- RSVP overlay: scroll/swipe-up-at-the-top slides it back down to
+  // reveal the journey page, mirroring how FrameJourney's own
+  // top-of-scroll swipe takes the visitor back to the landing page. Only
+  // relevant if the overlay's content ever needs to scroll internally
+  // (see .wc-rsvp-overlay's overflow-y below) — otherwise scrollTop is
+  // always 0 and any upward wheel/swipe triggers it immediately. ----
+  const rsvpTouchStartYRef = useRef(null);
+
+  function handleRsvpWheel(e) {
+    if (!rsvpOpen) return;
+    const panel = e.currentTarget;
+    if (panel.scrollTop <= 0 && e.deltaY < RSVP_BACK_WHEEL_THRESHOLD) {
+      closeRsvp();
+    }
+  }
+  function handleRsvpTouchStart(e) {
+    rsvpTouchStartYRef.current = e.touches[0].clientY;
+  }
+  function handleRsvpTouchMove(e) {
+    if (!rsvpOpen || rsvpTouchStartYRef.current == null) return;
+    const panel = e.currentTarget;
+    const dy = e.touches[0].clientY - rsvpTouchStartYRef.current;
+    if (panel.scrollTop <= 0 && dy > RSVP_BACK_TOUCH_THRESHOLD) {
+      closeRsvp();
+      rsvpTouchStartYRef.current = null;
+    }
+  }
+  function handleRsvpTouchEnd() {
+    rsvpTouchStartYRef.current = null;
+  }
+
+  // ---- Cosmetic counter: always 0 -> 100 over DISPLAY_LOAD_DURATION ms ----
+  useEffect(() => {
+    const start = performance.now();
+    const timer = setInterval(() => {
+      const elapsed = performance.now() - start;
+      const pct = Math.min(
+        100,
+        Math.round((elapsed / DISPLAY_LOAD_DURATION) * 100),
+      );
+      setDisplayPct(pct);
+      if (pct >= 100) clearInterval(timer);
+    }, DISPLAY_TICK_MS);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  // ---- Real asset preloading, running independently in the background ----
+  // Content reveals only once real loading is actually done AND the 6s
+  // cosmetic counter has finished — whichever takes longer. This now also
+  // preloads every frame image FrameJourney (page 2) will need — both its
+  // primary sequence and its "welcome" sequence — plus contessa.webp, so
+  // page 2 never has to fetch anything on first paint.
+  useEffect(() => {
     let cancelled = false;
 
-    hasAutoScrolledRef.current = false;
-    if (musicHintRef.current) {
-      musicHintRef.current.classList.remove("is-visible");
-    }
-
-    function drawFrame(frameNum) {
-      const img = images[frameNum];
-      if (!img || !img.complete || img.naturalWidth === 0) return;
-      if (!canvasSized) {
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        canvasSized = true;
-      }
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    }
-
-    function loadFrame(frameNum) {
+    function loadImage(src) {
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = resolve;
         img.onerror = resolve;
-        img.src = framePath(folder, frameNum);
-        images[frameNum] = img;
+        img.src = src;
       });
     }
 
-    // Preload the music itself as part of the loading-screen progress,
-    // so it's fully buffered and ready the instant content is revealed.
-    function loadAudio() {
+    function loadMediaReady(mediaEl) {
       return new Promise((resolve) => {
-        const audio = audioRef.current;
-        if (!audio) return resolve();
-        if (audio.readyState >= 3) return resolve(); // HAVE_FUTURE_DATA or better
+        if (!mediaEl) return resolve();
+        if (mediaEl.readyState >= 3) return resolve(); // HAVE_FUTURE_DATA+
         const cleanup = () => {
-          audio.removeEventListener("canplaythrough", onReady);
-          audio.removeEventListener("error", onReady);
+          mediaEl.removeEventListener("canplaythrough", onReady);
+          mediaEl.removeEventListener("error", onReady);
         };
         const onReady = () => {
           cleanup();
           resolve();
         };
-        audio.addEventListener("canplaythrough", onReady, { once: true });
-        audio.addEventListener("error", onReady, { once: true });
-        audio.load();
+        mediaEl.addEventListener("canplaythrough", onReady, { once: true });
+        mediaEl.addEventListener("error", onReady, { once: true });
+        mediaEl.load();
       });
     }
 
-    async function loadAll() {
-      let loaded = 0;
-      const jobs = [];
-      const totalToLoad = frameCount + STATIC_IMAGES.length + 1; // +1 for audio
+    function delay(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
 
-      const updateProgress = () => {
-        loaded++;
-        const pct = Math.round((loaded / totalToLoad) * 100);
-        if (loaderTextRef.current) {
-          loaderTextRef.current.textContent = `Loading ${pct}%`;
-        }
-        if (musicHintRef.current && pct >= 15) {
-          musicHintRef.current.classList.add("is-visible");
-        }
-      };
-
-      // 1. Load the music FIRST, on its own, before anything else starts loading.
-      await loadAudio();
-      updateProgress();
-
-      // 2. Only now start loading frames + static images in the background.
-      for (let f = start; f <= end; f++) {
-        jobs.push(loadFrame(f).then(updateProgress));
-      }
-
-      for (const src of STATIC_IMAGES) {
-        jobs.push(
-          new Promise((resolve) => {
-            const img = new Image();
-            img.onload = resolve;
-            img.onerror = resolve;
-            img.src = src;
-          }).then(updateProgress),
-        );
-      }
-
+    async function loadAllAssetsForReal() {
+      const jobs = [
+        loadMediaReady(videoRef.current),
+        loadMediaReady(audioRef.current),
+        ...ASSET_IMAGES.map((src) => loadImage(src)),
+        ...JOURNEY_FRAME_IMAGES.map((src) => loadImage(src)),
+        ...WELCOME_FRAME_IMAGES.map((src) => loadImage(src)),
+      ];
       await Promise.all(jobs);
     }
 
-    function scrollToContent() {
-      if (hasAutoScrolledRef.current) return;
-      if (window.scrollY > 50) return;
-      if (!contentRef.current) return;
-      hasAutoScrolledRef.current = true;
-      contentRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-
-    function playback(timestamp) {
+    Promise.all([
+      loadAllAssetsForReal(),
+      delay(DISPLAY_LOAD_DURATION),
+    ]).then(() => {
       if (cancelled) return;
-      if (playbackStart === null) playbackStart = timestamp;
-      const elapsed = timestamp - playbackStart;
-      const frameOffset = Math.min(
-        frameCount - 1,
-        Math.floor(elapsed / frameDurationMs),
-      );
-      drawFrame(start + frameOffset);
-      if (heroRef.current) {
-        const progress = frameOffset / (frameCount - 1);
-        heroRef.current.style.opacity = String(1 - Math.min(progress / 0.3, 1));
-      }
-      if (frameOffset < frameCount - 1) {
-        rafId = requestAnimationFrame(playback);
-      } else {
-        scrollToContent();
-      }
-    }
-
-    canvasSized = false;
-    if (loaderRef.current) {
-      loaderRef.current.classList.remove("is-hidden");
-    }
-
-    loadAll().then(() => {
-      if (cancelled) return;
-      drawFrame(start);
-      if (loaderRef.current) loaderRef.current.classList.add("is-hidden");
+      setLoaderHidden(true);
       setIsLoaded(true);
-      rafId = requestAnimationFrame(playback);
     });
 
     return () => {
       cancelled = true;
-      if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isDesktop]);
+  }, []);
+
+  // ---- Trigger the hero text/decoration cascade once loading finishes ----
+  useEffect(() => {
+    if (!isLoaded) return;
+    const t = setTimeout(() => setHeroVisible(true), HERO_REVEAL_DELAY);
+    return () => clearTimeout(t);
+  }, [isLoaded]);
+
+  // ---- Slide to the journey panel only after the hero is fully displayed
+  // AND has held on screen for LANDING_HOLD_DURATION ms ----
+  useEffect(() => {
+    if (!isLoaded) return;
+    const totalDelay =
+      HERO_REVEAL_DELAY + HERO_CASCADE_DURATION + LANDING_HOLD_DURATION;
+    autoTimerRef.current = setTimeout(() => {
+      autoTimerRef.current = null;
+      slideToJourney();
+    }, totalDelay);
+    return () => {
+      if (autoTimerRef.current) clearTimeout(autoTimerRef.current);
+    };
+  }, [isLoaded, slideToJourney]);
 
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Parisienne&display=swap');
 
         :root{
           --bg:       #c9c2ad;
+          --stage-bg: #bfe3f0;
           --ivory:    #f4efe6;
           --gold:     #c9a66b;
           --grey:     #8c8579;
           --line:     rgba(244, 239, 230, 0.14);
           --serif:    'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, 'Times New Roman', serif;
           --sans:     -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-          --great:    'Great Vibes', cursive;
+          --script:   'Parisienne', cursive;
         }
         *{ margin:0; padding:0; box-sizing:border-box; }
-        html, body, #root{ background:var(--bg); overflow-x:hidden; }
+        html, body, #root{
+          background:var(--stage-bg);
+          overflow:hidden;
+          height:100%;
+          width:100%;
+        }
         body{ color:var(--ivory); font-family:var(--sans); -webkit-font-smoothing:antialiased; }
+
+        /* ---- Single-screen horizontal track: landing / journey / rsvp panels ---- */
+        .wc-track{
+          position: fixed;
+          inset: 0;
+          overflow: hidden;
+        }
+        .wc-track__inner{
+          display: flex;
+          width: ${HORIZONTAL_PAGE_COUNT * 100}vw;
+          height: 100%;
+          transition: transform 1.15s cubic-bezier(.16,.84,.44,1);
+          will-change: transform;
+        }
+        .wc-panel{
+          width: 100vw;
+          height: 100%;
+          flex-shrink: 0;
+          position: relative;
+          overflow: hidden;
+        }
+        /* Blur clears on the panels while a landing<->journey slide is
+           happening, giving the "wind blowing through" feel as the new
+           page arrives. */
+        .wc-track__inner--transitioning .wc-panel{
+          animation: wc-panel-blur-clear 1.15s cubic-bezier(.16,.84,.44,1);
+        }
+        @keyframes wc-panel-blur-clear{
+          0%{ filter: blur(16px); }
+          100%{ filter: blur(0); }
+        }
+        @media (prefers-reduced-motion: reduce){
+          .wc-track__inner{ transition: transform .4s ease; }
+          .wc-track__inner--transitioning .wc-panel{ animation: none; filter: none; }
+        }
+
+        /* ---- RSVP overlay: NOT part of the horizontal track. A
+           full-screen fixed layer that slides up from the bottom of the
+           screen over whatever's currently showing (the journey page, in
+           practice) when opened, and slides back down when closed — a
+           vertical transition rather than the horizontal one used between
+           landing and journey. ---- */
+        .wc-rsvp-overlay{
+          position: fixed;
+          inset: 0;
+          z-index: 50;
+          overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+          transform: translateY(100%);
+          transition: transform 1.15s cubic-bezier(.16,.84,.44,1);
+          will-change: transform;
+        }
+        .wc-rsvp-overlay--open{
+          transform: translateY(0);
+        }
+        .wc-rsvp-overlay--transitioning{
+          animation: wc-panel-blur-clear 1.15s cubic-bezier(.16,.84,.44,1);
+        }
+        @media (prefers-reduced-motion: reduce){
+          .wc-rsvp-overlay{ transition: transform .4s ease; }
+          .wc-rsvp-overlay--transitioning{ animation: none; filter: none; }
+        }
         
-        .wc-global-particle-field {
+        .wc-global-snow-field {
           position: absolute;
           inset: 0;
           pointer-events: none;
           z-index: 5; 
           overflow: hidden;
         }
-        .wc-global-petal {
+        .wc-global-snowflake {
           position: absolute;
           top: -30px;
-          width: 16px;
-          height: 16px;
+          width: 14px;
+          height: 14px;
           opacity: 0;
-          animation: wc-global-fall linear infinite;
+          filter: blur(0.3px);
+          animation: wc-global-snow-fall linear infinite;
         }
-        @keyframes wc-global-fall {
-          0% { top: -5%; opacity: 0; transform: translateX(0) rotate(0deg); }
-          10% { opacity: 0.6; }
-          90% { opacity: 0.6; }
-          100% { top: 105%; opacity: 0; transform: translateX(70px) rotate(360deg); }
+        @keyframes wc-global-snow-fall {
+          0% { top: -5%; opacity: 0; transform: translateX(0); }
+          10% { opacity: 0.85; }
+          50% { transform: translateX(24px); }
+          90% { opacity: 0.85; }
+          100% { top: 105%; opacity: 0; transform: translateX(-12px); }
         }
 
-        .wc-loader{
-          position:fixed; inset:0; background:var(--bg);
-          display:flex; flex-direction:column; align-items:center; justify-content:center;
-          gap:18px; z-index:999; transition:opacity .7s ease;
-        }
-        .wc-loader.is-hidden{ opacity:0; pointer-events:none; }
-        .wc-loader__ring{
-          width:34px; height:34px; border-radius:50%;
-          border:1px solid var(--line); border-top-color:var(--gold);
-          animation:wc-spin 1s linear infinite;
-        }
-        @keyframes wc-spin{ to{ transform:rotate(360deg); } }
-        .wc-loader__text{ font-size:.7rem; letter-spacing:.25em; text-transform:uppercase; color:var(--grey); }
-        .wc-loader__music-hint{
-          font-family: var(--serif);
-          font-style: italic;
-          font-size: .68rem;
-          letter-spacing: .03em;
-          color: var(--gold);
-          opacity: 0;
+        .wc-video-loading{
+          position:absolute; inset:0; z-index:6;
+          display:flex; align-items:center; justify-content:center;
           transition: opacity .6s ease;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          background: none;
+          pointer-events:none;
         }
-        .wc-loader__music-hint.is-visible{
-          opacity: .85;
+        .wc-video-loading.is-hidden{ opacity:0; }
+        .wc-video-loading__text{
+          font-size:.72rem; letter-spacing:.25em; text-transform:uppercase;
+          color:var(--ivory);
+          background:rgba(0, 0, 0, 0);
+          padding:10px 22px;
+          border-radius:999px;
+          backdrop-filter:blur(2px);
         }
-        .wc-loader__music-hint svg{
-          width: 22px;
-          height: 22px;
-          flex-shrink: 0;
-        }
-        .wc-loader__music-hint svg polygon,
-        .wc-loader__music-hint svg path{
-          fill: var(--gold);
-          stroke: var(--gold);
-        }
-        
+
         .wc-stage{
-          position:relative; height:100vh; height:100svh; width:100%;
-          overflow:hidden; background:var(--bg);
+          position:relative; height:100%; width:100%;
+          overflow:hidden; background:var(--stage-bg);
           display:flex; align-items:center; justify-content:center;
         }
         .wc-canvas{
-          display:block; width:100vw; height:100vh; height:100svh;
+          display:block; width:100%; height:100%;
           object-fit:cover; object-position:center center;
+          background:var(--stage-bg);
         }
+
+        /* ---- Hero text + wedding decorations, left-aligned over the video ---- */
         .wc-hero{
           position:absolute; inset:0; z-index:2;
-          display:flex; flex-direction:column; align-items:center; justify-content:center;
-          text-align:center; padding:0 24px; pointer-events:none;
+          display:flex; align-items:center; justify-content:flex-start;
+          text-align:left; padding:0 20px 0 26px; pointer-events:none;
         }
-        .wc-hero__eyebrow{ font-size:.68rem; letter-spacing:.35em; text-transform:uppercase; color:var(--gold); margin-bottom:18px; }
-        .wc-hero__names{ font-family:var(--serif); font-weight:500; font-size:clamp(2.4rem, 8vw, 5.5rem); line-height:1.05; }
-        .wc-hero__amp{ color:var(--gold); font-style:italic; padding:0 .15em; }
-        .wc-hero__date{ margin-top:22px; font-size:.75rem; letter-spacing:.3em; text-transform:uppercase; color:var(--grey); }
-        
-        .wc-invite{
-          position:relative; z-index:3;
-          background-image: url('/s2.webp'), linear-gradient(180deg, #f8f2e6 0%, #efe1c9 100%);
-          background-size: cover;
-          background-position: center center;
-          background-repeat: no-repeat;
-          box-shadow: inset 0 80px 60px -60px rgba(0,0,0,0.28);
-          padding: 90px 24px 100px;
-        }
-        .wc-invite__grid{
-          display:grid;
-          grid-template-columns: 1fr;
-          gap:12px;
-          max-width:900px;
-          margin:0 auto;
-        }
-        .wc-invite__pillar{ display:none; width:clamp(48px, 6vw, 72px); aspect-ratio: 1 / 5; align-self:center; }
+        .wc-hero__content{ position:relative; max-width:66%; }
         @media (min-width:768px){
-          .wc-invite__grid{ grid-template-columns: 70px 1fr 70px; align-items:stretch; }
-          .wc-invite__pillar{ display:block; }
+          .wc-hero{ padding-left:64px; }
+          .wc-hero__content{ max-width:420px; }
         }
-        .wc-invite__pillar--right{ transform:scaleX(-1); }
-        .wc-invite__card{ text-align:center; padding:12px 8px; position: relative; z-index: 4; }
-        .wc-invite__top-flourish, .wc-invite__bottom-flourish{
-          width:clamp(180px, 40vw, 280px); height:auto; display:block;
+
+        .wc-hero__ornament{
+          width:52px; height:auto; margin-bottom:12px; display:block;
+          opacity:0; transform:translateY(-10px) rotate(-8deg);
+          transition:opacity .9s ease, transform .9s ease;
+          animation: wc-ornament-sway 6s ease-in-out infinite;
+          animation-play-state: paused;
         }
-        .wc-invite__top-flourish{ margin:0 auto 28px; }
-        .wc-invite__bottom-flourish{ margin:36px auto 0; transform:rotate(180deg); }
-        .wc-invite__eyebrow{ font-family:var(--sans); font-size:.68rem; letter-spacing:.35em; text-transform:uppercase; color:#b8874f; margin-bottom:16px; }
-        .wc-invite__subheading{ margin-top:14px; font-family:var(--serif); font-style:italic; font-size:.85rem; letter-spacing:.04em; color:#8c7a63; }
-        
-        .wc-invite__couple-img {
-          width: 100%;
-          max-width: 180px;
-          height: auto;
-          margin: 24px auto;
-          display: block;
-          border-radius: 4px;
+        .wc-hero.is-visible .wc-hero__ornament{
+          opacity:1; transform:translateY(0) rotate(0deg);
+          transition-delay:.15s;
+          animation-play-state: running;
         }
-        .wc-invite__rsvp{ margin-top:8px; font-family:var(--sans); font-size:.72rem; letter-spacing:.18em; text-transform:uppercase; color:#8c7a63; }
+        @keyframes wc-ornament-sway{
+          0%,100%{ transform:rotate(-3deg); }
+          50%{ transform:rotate(3deg); }
+        }
+
+        .wc-hero__eyebrow{
+          font-size:.62rem; letter-spacing:.3em; text-transform:uppercase;
+          color:var(--gold); text-shadow:0 1px 8px rgba(0,0,0,.2);
+          opacity:0; transform:translateY(10px);
+          transition:opacity .8s ease, transform .8s ease;
+        }
+        .wc-hero.is-visible .wc-hero__eyebrow{
+          opacity:1; transform:translateY(0); transition-delay:.35s;
+        }
+
+        .wc-hero__names{
+          margin-top:10px;
+          display:flex; flex-direction:column; align-items:flex-start;
+          line-height:1.05;
+        }
+        .wc-hero__names-line{
+          font-family:var(--script); font-weight:400;
+          font-size:clamp(2.4rem, 12.5vw, 4.2rem);
+          color:var(--ivory);
+          text-shadow:0 2px 18px rgba(0,0,0,.3);
+          opacity:0; transform:translateX(-26px);
+          transition:opacity .9s ease, transform .9s ease;
+        }
+        .wc-hero.is-visible .wc-hero__names-line--joel{ transition-delay:.5s; }
+        .wc-hero.is-visible .wc-hero__names-line--jismy{ transition-delay:.9s; }
+        .wc-hero.is-visible .wc-hero__names-line{
+          opacity:1; transform:translateX(0);
+        }
+
+        .wc-hero__amp{
+          font-family:var(--script); font-size:clamp(1.4rem, 6vw, 2rem);
+          color:var(--gold); margin:0 0 2px 4px; font-weight:400;
+          text-shadow:0 1px 10px rgba(0,0,0,.22);
+          opacity:0; transform:translateX(-26px) scale(.92);
+          transition:opacity .9s ease, transform .9s ease;
+        }
+        .wc-hero.is-visible .wc-hero__amp{
+          opacity:1; transform:translateX(0) scale(1); transition-delay:.7s;
+        }
+
+        .wc-hero__rule{
+          width:0; height:1px;
+          background:linear-gradient(90deg, var(--gold), transparent);
+          margin-top:18px;
+          transition:width 1s ease;
+        }
+        .wc-hero.is-visible .wc-hero__rule{ width:84px; transition-delay:1.1s; }
+
+        .wc-hero__date{
+          margin-top:12px;
+          font-family:var(--serif); font-style:italic;
+          font-size:.78rem; letter-spacing:.05em; color:var(--ivory);
+          text-shadow:0 1px 10px rgba(0,0,0,.25);
+          opacity:0; transform:translateY(10px);
+          transition:opacity .8s ease, transform .8s ease;
+        }
+        .wc-hero.is-visible .wc-hero__date{
+          opacity:1; transform:translateY(0); transition-delay:1.25s;
+        }
+
+        .wc-hero__sparkles{ position:absolute; inset:0; pointer-events:none; }
+        .wc-hero__sparkle{
+          position:absolute; color:var(--gold); font-size:.85rem;
+          opacity:0;
+          animation: wc-sparkle-twinkle 2.6s ease-in-out infinite;
+          animation-play-state: paused;
+        }
+        .wc-hero.is-visible .wc-hero__sparkle{ animation-play-state: running; }
+        .wc-hero__sparkle--1{ top:-6%; left:96%; animation-delay:1.4s; }
+        .wc-hero__sparkle--2{ top:52%; left:104%; font-size:.6rem; animation-delay:2s; }
+        .wc-hero__sparkle--3{ top:92%; left:60%; font-size:.65rem; animation-delay:2.6s; }
+        @keyframes wc-sparkle-twinkle{
+          0%,100%{ opacity:0; transform:scale(.6) rotate(0deg); }
+          50%{ opacity:.85; transform:scale(1) rotate(15deg); }
+        }
+
+        @media (prefers-reduced-motion: reduce){
+          .wc-hero__ornament, .wc-hero__sparkle{ animation:none !important; }
+        }
 
         /* ---- Transparent Sound Toggle ---- */
         .wc-sound-toggle{
@@ -554,40 +809,6 @@ export default function App() {
         .wc-sound-toggle:active{ transform: scale(0.9); }
         .wc-sound-toggle:focus-visible{ outline: 2px solid var(--gold); outline-offset: 4px; border-radius: 4px; }
         .wc-sound-toggle svg{ width: 24px; height: 24px; display: block; }
-
-        /* ---- Scroll text ticker ---- */
-        .wc-scroll-ticker{
-          position: relative;
-          z-index: 4;
-          overflow: hidden;
-          width: 100%;
-          max-width: 320px;
-          margin: 32px auto 0;
-          padding: 7px 0;
-          border-top: 1px solid rgba(140, 122, 99, 0.25);
-          -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-          mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-        }
-        .wc-scroll-ticker__track{
-          display: inline-flex;
-          gap: 48px;
-          white-space: nowrap;
-          animation: wc-ticker-scroll 16s linear infinite;
-        }
-        .wc-scroll-ticker__track span{
-          font-family: var(--serif);
-          font-style: italic;
-          font-size: .68rem;
-          letter-spacing: .06em;
-          color: #8c7a63;
-        }
-        @keyframes wc-ticker-scroll{
-          from{ transform: translateX(0); }
-          to{ transform: translateX(-50%); }
-        }
-        @media (prefers-reduced-motion: reduce){
-          .wc-scroll-ticker__track{ animation: none; }
-        }
       `}</style>
 
       {/* HTML5 audio element with autoplay attribute set */}
@@ -603,54 +824,95 @@ export default function App() {
         }
         title={isMuted ? "Unmute music" : "Mute music"}
       >
-        {!isLoaded ? (
-          hintUnlocked ? (
-            <SpeakerOnIcon />
-          ) : (
-            <SpeakerOffIcon />
-          )
-        ) : isMuted ? (
-          <SpeakerOffIcon />
-        ) : (
-          <SpeakerOnIcon />
-        )}
+        {isMuted ? <SpeakerOffIcon /> : <SpeakerOnIcon />}
       </button>
 
-      <div className="wc-loader" ref={loaderRef}>
-        <div className="wc-loader__ring" />
-        <p className="wc-loader__text" ref={loaderTextRef}>
-          Loading
-        </p>
-        <p className="wc-loader__music-hint" ref={musicHintRef}>
-          <span>click here to start music</span>
-          <SpeakerOnIcon />
-        </p>
+      <div className="wc-track">
+        <div
+          className={`wc-track__inner ${isTransitioning ? "wc-track__inner--transitioning" : ""}`}
+          style={{ transform: `translateX(-${page * 100}vw)` }}
+        >
+          {/* ---- Panel 1: landing video stage ---- */}
+          <div
+            className="wc-panel wc-panel--landing"
+            onWheel={handleLandingWheel}
+            onTouchStart={handleLandingTouchStart}
+            onTouchMove={handleLandingTouchMove}
+            onTouchEnd={handleLandingTouchEnd}
+          >
+            <div className="wc-stage">
+              <div className="wc-global-snow-field">
+                {upperParticles.map((id) => (
+                  <SnowflakeParticle key={`snow-${id}`} />
+                ))}
+              </div>
+              <video
+                className="wc-canvas"
+                ref={videoRef}
+                src="/car.mp4"
+                autoPlay
+                muted
+                playsInline
+                preload="auto"
+                aria-label="Landing video"
+              />
+              <div className={`wc-video-loading ${loaderHidden ? "is-hidden" : ""}`}>
+                <p className="wc-video-loading__text">Loading {displayPct}%</p>
+              </div>
+
+              <div className={`wc-hero ${heroVisible ? "is-visible" : ""}`} ref={heroRef}>
+                <div className="wc-hero__content">
+                  <RingsIcon />
+                  <p className="wc-hero__eyebrow">Together With Their Families</p>
+                  <h1 className="wc-hero__names">
+                    <span className="wc-hero__names-line wc-hero__names-line--joel">
+                      Joel
+                    </span>
+                    <span className="wc-hero__amp">weds</span>
+                    <span className="wc-hero__names-line wc-hero__names-line--jismy">
+                      Jismy
+                    </span>
+                  </h1>
+                  <div className="wc-hero__rule" />
+                  <p className="wc-hero__date">A New Chapter Begins</p>
+                  <div className="wc-hero__sparkles">
+                    <span className="wc-hero__sparkle wc-hero__sparkle--1">✦</span>
+                    <span className="wc-hero__sparkle wc-hero__sparkle--2">✦</span>
+                    <span className="wc-hero__sparkle wc-hero__sparkle--3">✦</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ---- Panel 2: the frame journey, slides in from the right ---- */}
+          <div className="wc-panel wc-panel--journey">
+            {isLoaded && (
+              <FrameJourney
+                active={page === PAGE_JOURNEY}
+                onBack={slideToLanding}
+                onNext={openRsvp}
+              />
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Main Landing Video Stage */}
-      <div className="wc-stage">
-        <div className="wc-global-particle-field">
-          {upperParticles.map((id) => (
-            <FallingParticle key={`stage-${id}`} />
-          ))}
-        </div>
-        <canvas
-          className="wc-canvas"
-          ref={canvasRef}
-          aria-label="Animated photo sequence"
-        />
-        <div className="wc-hero" ref={heroRef} />
+      {/* ---- RSVP overlay: slides up from the bottom over the journey
+          page once its sequence finishes, instead of joining the
+          horizontal landing/journey track. ---- */}
+      <div
+        className={`wc-rsvp-overlay ${rsvpOpen ? "wc-rsvp-overlay--open" : ""} ${
+          rsvpTransitioning ? "wc-rsvp-overlay--transitioning" : ""
+        }`}
+        onWheel={handleRsvpWheel}
+        onTouchStart={handleRsvpTouchStart}
+        onTouchMove={handleRsvpTouchMove}
+        onTouchEnd={handleRsvpTouchEnd}
+        aria-hidden={!rsvpOpen}
+      >
+        {isLoaded && <RsvpSection />}
       </div>
-
-      {isLoaded && (
-        <div ref={contentRef}>
-          <Invite />
-          <VenueSection />
-          <ScheduleSection />
-          <Family />
-          <RsvpSection />
-        </div>
-      )}
     </>
   );
 }
