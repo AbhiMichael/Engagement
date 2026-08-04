@@ -51,10 +51,10 @@ const BOTTOM_EPSILON_PX = 2;
 // NOTE: this progress is *primary-sequence-local* progress (0 at frame 1,
 // 1 at frame 240) — see the update() loop below. It has no meaning during
 // the welcome phase, where all of this overlay is simply hidden.
-const CLUSTER_END = 0.08;
-const SPREAD_END = 0.38;
-const HOLD_END = 0.5;
-const FADE_END = 0.66;
+const CLUSTER_END = 0.04;
+const SPREAD_END = 0.12;
+const HOLD_END = 0.16;
+const FADE_END = 0.208;
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -77,29 +77,23 @@ function frameFromProgress(progress, totalFrames) {
 }
 
 function computeVenueStyle(progress) {
-  const rawT =
-    progress <= CLUSTER_END
-      ? 0
-      : progress >= SPREAD_END
-      ? 1
-      : (progress - CLUSTER_END) / (SPREAD_END - CLUSTER_END);
-  const t = easeInOutCubic(clamp01(rawT));
-
   let opacity = 1;
+
   if (progress >= HOLD_END) {
-    opacity =
-      progress >= FADE_END ? 0 : 1 - (progress - HOLD_END) / (FADE_END - HOLD_END);
+    const fadeT = clamp01((progress - HOLD_END) / (FADE_END - HOLD_END));
+    opacity = 1 - fadeT;
+    // Fades out fixed in place without changing position or size
   }
 
   return {
     opacity,
-    top: lerp(9.5, 17, t),
-    left: lerp(93, 50, t),
-    translateX: lerp(-100, -50, t),
-    widthVw: lerp(62, 96, t),
-    scale: lerp(0.92, 1.42, t),
-    gap: lerp(1, 1.85, t),
-    align: t < 0.5 ? "right" : "center",
+    top: 9.5,
+    left: 93,
+    translateX: -100,
+    widthVw: 62,
+    scale: 0.92,
+    gap: 1,
+    align: "right",
   };
 }
 
@@ -117,7 +111,7 @@ function computeVenueStyle(progress) {
 // schedule strip, and everything else in this block, never appears during
 // the welcome phase.
 const SCHEDULE_START_FRAME = 50;
-const SCHEDULE_END_FRAME = 120;
+const SCHEDULE_END_FRAME = 100;
 const SCHEDULE_FADE_FRAMES = 8; // frames over which it fades in/out at each end
 
 // Generic helper: returns 0 outside [startFrame, endFrame], ramps 0->1 over
@@ -148,10 +142,7 @@ function computeScheduleOpacity(frame) {
 // up until the schedule's fade-out begins, ramps to 0 in step with it, and
 // stays 0 afterward (it never needs to come back once past this point).
 function computeTopFadeMultiplier(frame) {
-  const fadeOutStart = SCHEDULE_END_FRAME - SCHEDULE_FADE_FRAMES;
-  if (frame <= fadeOutStart) return 1;
-  if (frame >= SCHEDULE_END_FRAME) return 0;
-  return clamp01((SCHEDULE_END_FRAME - frame) / SCHEDULE_FADE_FRAMES);
+  return 1; // Church fade out is now handled directly in computeVenueStyle
 }
 
 // ---- Parents-of-the-couple text, shown near the end of the primary
@@ -198,7 +189,7 @@ function computeWelcomeTextOpacity(frame) {
 const SCHEDULE_STOPS = [
   { time: "9 AM", label: "Guest Arrival", pct: 0 },
   { time: "10 AM", label: "Welcoming", pct: 25 },
-  { time: "11 AM", label: "Wedding Ceremony", pct: 50 },
+  { time: "11 AM", label: "Wedding", pct: 50 },
   { time: "12:30 PM", label: "Welcome Toast", pct: 75 },
   { time: "1 PM", label: "Lunch", pct: 100 },
 ];
@@ -795,9 +786,9 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
         .fj-schedule {
           position: absolute;
           left: 50%;
-          bottom: 9%;
-          width: min(88vw, 640px);
-          transform: translateX(-50%);
+          top: 50%;
+          width: min(76vw, 560px);
+          transform: translate(-50%, -50%);
           pointer-events: none;
           text-align: center;
           transition: opacity 0.12s linear;
@@ -807,7 +798,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           align-items: center;
           justify-content: center;
           gap: 14px;
-          margin-bottom: 2.6rem;
+          margin-bottom: 4.5rem;
         }
         .fj-schedule__sprig {
           width: 52px;
@@ -1099,9 +1090,8 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
         {inPrimaryPhase && (
           <>
             <div
-              className={`fj-venue fj-venue--align-${venueStyle.align} ${
-                entered ? "fj-venue--entered" : ""
-              }`}
+              className={`fj-venue fj-venue--align-${venueStyle.align} ${entered ? "fj-venue--entered" : ""
+                }`}
               style={{
                 top: `${venueStyle.top}%`,
                 left: `${venueStyle.left}%`,
