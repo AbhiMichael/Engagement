@@ -18,7 +18,7 @@ const WELCOME_FRAME_PATH = (i) => `/welcome/frame_${String(i).padStart(2, "0")}.
 // How much vertical scroll room (inside this panel's own internal scroll
 // area) drives each sequence. Total internal scroll travel is the sum of
 // the two.
-const PRIMARY_SECTION_VH = 250;
+const PRIMARY_SECTION_VH = 350;
 const WELCOME_SECTION_VH = 250;
 const TOTAL_SECTION_VH = PRIMARY_SECTION_VH + WELCOME_SECTION_VH;
 
@@ -604,9 +604,14 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           overflow: hidden;
         }
         .fj-canvas {
+          position: absolute;
+          top: 0;
+          left: 0;
           width: 100%;
           height: 100%;
           display: block;
+          object-fit: cover;
+          z-index: 1;
         }
 
         .fj-snow-layer {
@@ -614,6 +619,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           inset: 0;
           pointer-events: none;
           overflow: hidden;
+          z-index: 2;
         }
 
         /* Cloud/snow closeup transition between the primary and welcome
@@ -627,6 +633,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           inset: -12%;
           pointer-events: none;
           filter: blur(22px);
+          z-index: 3;
           background:
             radial-gradient(circle at 22% 32%, rgba(255,255,255,0.98) 0%, rgba(255,255,255,0.85) 22%, rgba(235,244,255,0.5) 46%, rgba(235,244,255,0) 68%),
             radial-gradient(circle at 76% 58%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.75) 26%, rgba(230,241,255,0.4) 52%, rgba(230,241,255,0) 72%),
@@ -651,9 +658,11 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
 
         .fj-venue {
           position: absolute;
+          z-index: 10;
           box-sizing: border-box;
           pointer-events: none;
           transform-origin: top center;
+          will-change: transform, opacity;
         }
         .fj-venue__leaves {
           display: flex;
@@ -779,12 +788,15 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
 
         .fj-schedule {
           position: absolute;
+          z-index: 10;
           left: 50%;
           top: 50%;
           width: min(76vw, 560px);
-          transform: translate(-50%, -50%);
+          transform: translate(-50%, -50%) translateZ(0);
+          -webkit-transform: translate(-50%, -50%) translateZ(0);
           pointer-events: none;
           text-align: center;
+          will-change: opacity;
         }
         .fj-schedule__title-row {
           display: flex;
@@ -855,8 +867,11 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           top: 50%;
           width: 64px;
           height: auto;
-          transform: translate(-50%, -68%);
+          transform: translate(-50%, -68%) translateZ(0);
+          -webkit-transform: translate(-50%, -68%) translateZ(0);
           filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
+          -webkit-filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
+          will-change: transform;
         }
 
         /* Parents-of-the-couple text, shown near the end of the primary
@@ -868,12 +883,15 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
            (verbatim) from the original invite section. */
         .fj-parents {
           position: absolute;
+          z-index: 10;
           top: 8%;
           left: 50%;
-          transform: translateX(-50%);
+          transform: translateX(-50%) translateZ(0);
+          -webkit-transform: translateX(-50%) translateZ(0);
           width: min(90vw, 640px);
           pointer-events: none;
           text-align: center;
+          will-change: opacity;
         }
         .fj-parents__invited {
           font-family: 'Cormorant Garamond', Georgia, serif;
@@ -973,12 +991,15 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
            the previous WelcomeSection component. */
         .fj-thanks {
           position: absolute;
+          z-index: 10;
           left: 50%;
           bottom: 6%;
           top: auto;
-          transform: translateX(-50%);
+          transform: translateX(-50%) translateZ(0);
+          -webkit-transform: translateX(-50%) translateZ(0);
           width: min(90vw, 520px);
           pointer-events: none;
+          will-change: opacity;
         }
         .fj-thanks__card {
           position: relative;
@@ -1088,7 +1109,8 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
                 width: `clamp(260px, ${venueStyle.widthVw}vw, 560px)`,
                 opacity: venueStyle.opacity * topFade,
                 textAlign: venueStyle.align,
-                transform: `translateX(${venueStyle.translateX}%) scale(${venueStyle.scale})`,
+                transform: `translateX(${venueStyle.translateX}%) scale(${venueStyle.scale}) translateZ(0)`,
+                WebkitTransform: `translateX(${venueStyle.translateX}%) scale(${venueStyle.scale}) translateZ(0)`,
                 "--fj-gap": venueStyle.gap,
               }}
             >
