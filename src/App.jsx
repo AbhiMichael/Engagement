@@ -269,6 +269,10 @@ export default function App() {
   const [rsvpOpen, setRsvpOpen] = useState(false);
   const [rsvpTransitioning, setRsvpTransitioning] = useState(false);
 
+  // Delays the scroll indicator appearance on the landing page
+  // so it only shows when the video is nearly finished.
+  const [scrollIndicatorVisible, setScrollIndicatorVisible] = useState(false);
+
   // Guards against overlapping triggers while the slide is mid-animation,
   // and lets a manual swipe cancel the pending auto-timer.
   const autoTimerRef = useRef(null);
@@ -521,6 +525,22 @@ export default function App() {
     return () => clearTimeout(t);
   }, [isLoaded]);
 
+  // ---- Delay the scroll indicator fade-in on landing page ----
+  useEffect(() => {
+    if (!isLoaded) return;
+    
+    // If we've already left the landing page, show it immediately
+    if (page !== PAGE_LANDING || rsvpOpen) {
+      setScrollIndicatorVisible(true);
+      return;
+    }
+
+    // Otherwise delay it on the landing page so the video nearly finishes first
+    // (Video plays at 1.7x, so 3.5s is a solid delay for a ~5s video)
+    const t = setTimeout(() => setScrollIndicatorVisible(true), 3500);
+    return () => clearTimeout(t);
+  }, [isLoaded, page, rsvpOpen]);
+
   // ---- Auto-slide to the journey panel has been disabled.
   // The user must scroll or swipe down to advance. ----
   useEffect(() => {
@@ -654,6 +674,57 @@ export default function App() {
           border-radius:999px;
           backdrop-filter:blur(2px);
           z-index: 6;
+        }
+        
+        .wc-scroll-indicator {
+          position: fixed;
+          right: 8px;
+          bottom: 12vh;
+          z-index: 60;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          color: #016390;
+          font-family: var(--sans);
+          font-weight: 700;
+          font-size: 0.65rem;
+          pointer-events: none;
+          background: transparent;
+          opacity: 0;
+          transition: opacity 1s ease;
+        }
+        .wc-scroll-indicator.is-visible {
+          opacity: 1;
+        }
+        .wc-scroll-indicator--up {
+          animation: bounce-up 2s infinite ease-in-out;
+        }
+        .wc-scroll-indicator--down {
+          flex-direction: column-reverse;
+          animation: bounce-down 2s infinite ease-in-out;
+        }
+        .wc-scroll-indicator__arrow {
+          font-size: 1.2rem;
+          line-height: 1;
+        }
+        .wc-scroll-indicator--up .wc-scroll-indicator__arrow {
+          margin-bottom: 6px;
+        }
+        .wc-scroll-indicator--down .wc-scroll-indicator__arrow {
+          margin-top: 6px;
+        }
+        .wc-scroll-indicator__text {
+          writing-mode: vertical-rl;
+          text-orientation: upright;
+          letter-spacing: 0.2em;
+        }
+        @keyframes bounce-up {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-10px); }
+        }
+        @keyframes bounce-down {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(10px); }
         }
 
         .wc-stage{
@@ -824,6 +895,22 @@ export default function App() {
         </div>
         <p className="wc-video-loading__text">Loading {displayPct}%</p>
       </div>
+
+      {/* Global Scroll Indicator */}
+      {isLoaded && loaderHidden && (
+        <div
+          className={`wc-scroll-indicator ${scrollIndicatorVisible ? "is-visible" : ""} ${
+            rsvpOpen ? "wc-scroll-indicator--down" : "wc-scroll-indicator--up"
+          }`}
+        >
+          <div className="wc-scroll-indicator__arrow">
+            {rsvpOpen ? "↓" : "↑"}
+          </div>
+          <div className="wc-scroll-indicator__text">
+            {rsvpOpen ? "SCROLL DOWN" : "SCROLL UP"}
+          </div>
+        </div>
+      )}
 
       <div className="wc-track">
         <div
