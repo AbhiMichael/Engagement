@@ -1206,7 +1206,10 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
                 <p className="fj-parents__time">at 10:30 am</p>
 
                 <p className="fj-parents__compliments">
-                  Best compliments from family members
+                  Best wishes from<br />
+                  <span style={{ fontStyle: 'normal', display: 'inline-block', marginTop: '6px', opacity: 0.9 }}>
+                    Tom Joseph &bull; Geo Kurian &bull; Jisna Kurian
+                  </span>
                 </p>
               </div>
             )}
