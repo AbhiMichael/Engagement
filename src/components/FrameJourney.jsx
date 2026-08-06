@@ -189,7 +189,7 @@ function computeWelcomeTextOpacity(frame) {
 const SCHEDULE_STOPS = [
   { time: "9 AM", label: "Guest Arrival", pct: 0 },
   { time: "10 AM", label: "Welcoming", pct: 25 },
-  { time: "11 AM", label: "Wedding", pct: 50 },
+  { time: "11 AM", label: "Engagement", pct: 50 },
   { time: "12:30 PM", label: "Welcome Toast", pct: 75 },
   { time: "1 PM", label: "Lunch", pct: 100 },
 ];
@@ -1126,7 +1126,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
                 <RevealText text="St. Sebastian Church" active={entered} baseDelay={0.25} />
               </div>
 
-              <div className="fj-venue__time">10:30 AM</div>
+              <div className="fj-venue__time">24th August, 2026 10:30 AM</div>
 
               <a
                 href="https://maps.app.goo.gl/xcwfSR9YDX5vrW3o8"
@@ -1196,7 +1196,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
             {parentsOpacity > 0 && (
               <div className="fj-parents" style={{ opacity: parentsOpacity }}>
                 <p className="fj-parents__invited">You are Cordially Invited to the</p>
-                <p className="fj-parents__ceremony">WEDDING CEREMONY OF</p>
+                <p className="fj-parents__ceremony">ENGAGEMENT OF</p>
 
                 <p className="fj-parents__parent-line">
                   S/o Late Mr. Joseph P.J &amp; Dr. Lalimma Joseph, Puthiyedath House
@@ -1214,7 +1214,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
 
                 <div className="fj-parents__divider" />
 
-                <p className="fj-parents__date">On Saturday, 29th August, 2026</p>
+                <p className="fj-parents__date">On Saturday, 24th August, 2026</p>
                 <p className="fj-parents__time">at 10:30 am</p>
 
                 <p className="fj-parents__compliments">
