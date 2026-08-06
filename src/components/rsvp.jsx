@@ -67,6 +67,26 @@ export default function RsvpSection() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState(null); // null | "success" | "error"
   const upperParticles = Array.from({ length: 25 }, (_, i) => i);
+  const modalTouchStartYRef = useRef(null);
+
+  const handleModalTouchStart = (e) => {
+    modalTouchStartYRef.current = e.touches[0].clientY;
+  };
+
+  const handleModalTouchMove = (e) => {
+    if (modalTouchStartYRef.current == null) return;
+    const card = e.currentTarget;
+    const dy = e.touches[0].clientY - modalTouchStartYRef.current;
+    // Close modal if at the top and swiping down
+    if (card.scrollTop <= 0 && dy > 60) {
+      closeModal();
+      modalTouchStartYRef.current = null;
+    }
+  };
+
+  const handleModalTouchEnd = () => {
+    modalTouchStartYRef.current = null;
+  };
 
   // Live Countdown Timer State
   const [timeLeft, setTimeLeft] = useState({
@@ -178,6 +198,7 @@ export default function RsvpSection() {
           position: relative;
           width: 100vw;
           min-height: 100vh;
+          min-height: 100dvh;
           background-color: #f2f9fd;
           display: flex;
           flex-direction: column;
@@ -486,6 +507,7 @@ export default function RsvpSection() {
           width: 100%;
           max-width: 420px;
           max-height: 88vh;
+          max-height: 88dvh;
           overflow-y: auto;
           background: #f2f9fd;
           border: 1px solid rgba(79, 168, 216, 0.35);
@@ -718,6 +740,9 @@ export default function RsvpSection() {
           <div
             className="wc-rsvp-modal-card"
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={handleModalTouchStart}
+            onTouchMove={handleModalTouchMove}
+            onTouchEnd={handleModalTouchEnd}
             role="dialog"
             aria-modal="true"
             aria-labelledby="wc-rsvp-modal-title"

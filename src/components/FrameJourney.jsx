@@ -584,6 +584,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
         .fj-page {
           position: relative;
           height: 100vh;
+          height: 100dvh;
           overflow-y: auto;
           overflow-x: hidden;
           -webkit-overflow-scrolling: touch;
@@ -599,6 +600,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           left: 0;
           width: 100%;
           height: 100vh;
+          height: 100dvh;
           overflow: hidden;
         }
         .fj-canvas {

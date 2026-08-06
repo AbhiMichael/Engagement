@@ -418,14 +418,8 @@ export default function App() {
   function handleRsvpWheel(e) {
     if (!rsvpOpen) return;
     const panel = e.currentTarget;
-    const maxScroll = panel.scrollHeight - panel.clientHeight;
-    const atBottom = panel.scrollTop >= maxScroll - 2;
-
     if (panel.scrollTop <= 0 && e.deltaY < RSVP_BACK_WHEEL_THRESHOLD) {
       closeRsvp();
-    } else if (atBottom && e.deltaY > FORWARD_WHEEL_THRESHOLD) {
-      closeRsvp();
-      slideToLanding();
     }
   }
   function handleRsvpTouchStart(e) {
@@ -434,16 +428,9 @@ export default function App() {
   function handleRsvpTouchMove(e) {
     if (!rsvpOpen || rsvpTouchStartYRef.current == null) return;
     const panel = e.currentTarget;
-    const maxScroll = panel.scrollHeight - panel.clientHeight;
-    const atBottom = panel.scrollTop >= maxScroll - 2;
     const dy = e.touches[0].clientY - rsvpTouchStartYRef.current;
-
     if (panel.scrollTop <= 0 && dy > RSVP_BACK_TOUCH_THRESHOLD) {
       closeRsvp();
-      rsvpTouchStartYRef.current = null;
-    } else if (atBottom && -dy > FORWARD_TOUCH_THRESHOLD) {
-      closeRsvp();
-      slideToLanding();
       rsvpTouchStartYRef.current = null;
     }
   }
@@ -539,20 +526,11 @@ export default function App() {
     return () => clearTimeout(t);
   }, [isLoaded]);
 
-  // ---- Slide to the journey panel only after the hero is fully displayed
-  // AND has held on screen for LANDING_HOLD_DURATION ms ----
+  // ---- Auto-slide to the journey panel has been disabled.
+  // The user must scroll or swipe down to advance. ----
   useEffect(() => {
-    if (!isLoaded) return;
-    const totalDelay =
-      HERO_REVEAL_DELAY + HERO_CASCADE_DURATION + LANDING_HOLD_DURATION;
-    autoTimerRef.current = setTimeout(() => {
-      autoTimerRef.current = null;
-      slideToJourney();
-    }, totalDelay);
-    return () => {
-      if (autoTimerRef.current) clearTimeout(autoTimerRef.current);
-    };
-  }, [isLoaded, slideToJourney]);
+    // Timer removed.
+  }, []);
 
   return (
     <>
