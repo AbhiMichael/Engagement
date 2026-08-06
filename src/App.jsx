@@ -61,7 +61,7 @@ const DISPLAY_TICK_MS = 50;
 
 // Small delay after the loader starts fading before the hero text/decor
 // cascades in, so it feels like one continuous reveal.
-const HERO_REVEAL_DELAY = 250;
+const HERO_REVEAL_DELAY = 2500;
 
 // How long the hero cascade itself takes to fully finish, from the moment
 // it starts (ornament -> eyebrow -> names -> rule -> date). Kept in sync
@@ -293,7 +293,7 @@ export default function App() {
     const tryUnmutedPlay = () => {
       audio.muted = false;
       const p = audio.play();
-      if (p !== undefined) p.catch(() => {});
+      if (p !== undefined) p.catch(() => { });
     };
 
     const cleanupListeners = () => {
@@ -306,7 +306,7 @@ export default function App() {
     };
 
     audio.muted = true;
-    audio.play().catch(() => {});
+    audio.play().catch(() => { });
     tryUnmutedPlay();
 
     UNLOCK_EVENTS.forEach((evt) =>
@@ -326,21 +326,23 @@ export default function App() {
 
     if (audio.paused || audio.muted) {
       audio.muted = false;
-      audio.play().catch(() => {});
+      audio.play().catch(() => { });
     } else {
       audio.muted = true;
       audio.pause();
     }
   };
 
-  // ---- Landing video: autoplay once on load ----
+  // ---- Landing video: play only AFTER everything is loaded ----
   useEffect(() => {
+    if (!isLoaded) return;
     const video = videoRef.current;
     if (!video) return;
     video.muted = true; // required for reliable autoplay
+    video.playbackRate = 1.7; // Speed up video
     const p = video.play();
-    if (p !== undefined) p.catch(() => {});
-  }, []);
+    if (p !== undefined) p.catch(() => { });
+  }, [isLoaded]);
 
   // ---- Landing <-> journey horizontal navigation ----
   const goToPage = useCallback((targetPage, { clearAutoTimer = false } = {}) => {
@@ -438,28 +440,7 @@ export default function App() {
     rsvpTouchStartYRef.current = null;
   }
 
-  // ---- Cosmetic counter: always 0 -> 100 over DISPLAY_LOAD_DURATION ms ----
-  useEffect(() => {
-    const start = performance.now();
-    const timer = setInterval(() => {
-      const elapsed = performance.now() - start;
-      const pct = Math.min(
-        100,
-        Math.round((elapsed / DISPLAY_LOAD_DURATION) * 100),
-      );
-      setDisplayPct(pct);
-      if (pct >= 100) clearInterval(timer);
-    }, DISPLAY_TICK_MS);
-
-    return () => clearInterval(timer);
-  }, []);
-
-  // ---- Real asset preloading, running independently in the background ----
-  // Content reveals only once real loading is actually done AND the 6s
-  // cosmetic counter has finished — whichever takes longer. This now also
-  // preloads every frame image FrameJourney (page 2) will need — both its
-  // primary sequence and its "welcome" sequence — plus contessa.webp, so
-  // page 2 never has to fetch anything on first paint.
+  // ---- Real asset preloading with accurate progress and priority ----
   useEffect(() => {
     let cancelled = false;
 
@@ -490,29 +471,43 @@ export default function App() {
       });
     }
 
-    function delay(ms) {
-      return new Promise((resolve) => setTimeout(resolve, ms));
-    }
+    async function performLoading() {
+      // 1. Prioritize landing page video first
+      await loadMediaReady(videoRef.current);
+      if (cancelled) return;
 
-    async function loadAllAssetsForReal() {
-      const jobs = [
-        loadMediaReady(videoRef.current),
-        loadMediaReady(audioRef.current),
-        ...ASSET_IMAGES.map((src) => loadImage(src)),
-        ...JOURNEY_FRAME_IMAGES.map((src) => loadImage(src)),
-        ...WELCOME_FRAME_IMAGES.map((src) => loadImage(src)),
+      const itemsToLoad = [
+        ...ASSET_IMAGES,
+        ...JOURNEY_FRAME_IMAGES,
+        ...WELCOME_FRAME_IMAGES,
       ];
-      await Promise.all(jobs);
-    }
 
-    Promise.all([
-      loadAllAssetsForReal(),
-      delay(DISPLAY_LOAD_DURATION),
-    ]).then(() => {
+      const totalItems = itemsToLoad.length + 2; // +1 for video (already loaded), +1 for audio
+      let loadedCount = 1; // Video is done
+
+      const updateProgress = () => {
+        if (cancelled) return;
+        loadedCount++;
+        const pct = Math.min(100, Math.round((loadedCount / totalItems) * 100));
+        setDisplayPct(pct);
+      };
+
+      updateProgress(); // Ensure progress starts updating
+
+      // 2. Load audio and all images in parallel
+      const audioPromise = loadMediaReady(audioRef.current).then(updateProgress);
+      const imgPromises = itemsToLoad.map((src) =>
+        loadImage(src).then(updateProgress)
+      );
+
+      await Promise.all([audioPromise, ...imgPromises]);
+
       if (cancelled) return;
       setLoaderHidden(true);
       setIsLoaded(true);
-    });
+    }
+
+    performLoading();
 
     return () => {
       cancelled = true;
@@ -644,8 +639,9 @@ export default function App() {
         }
 
         .wc-video-loading{
-          position:absolute; inset:0; z-index:6;
+          position:fixed; inset:0; z-index:100;
           display:flex; align-items:center; justify-content:center;
+          background:var(--stage-bg);
           transition: opacity .6s ease;
           pointer-events:none;
         }
@@ -653,10 +649,11 @@ export default function App() {
         .wc-video-loading__text{
           font-size:.72rem; letter-spacing:.25em; text-transform:uppercase;
           color:var(--ivory);
-          background:rgba(0, 0, 0, 0);
+          background:rgba(0, 0, 0, 0.15);
           padding:10px 22px;
           border-radius:999px;
           backdrop-filter:blur(2px);
+          z-index: 6;
         }
 
         .wc-stage{
@@ -818,6 +815,16 @@ export default function App() {
         {isMuted ? <SpeakerOffIcon /> : <SpeakerOnIcon />}
       </button>
 
+      {/* Explicit Full-Screen Loading Overlay */}
+      <div className={`wc-video-loading ${loaderHidden ? "is-hidden" : ""}`}>
+        <div className="wc-global-snow-field">
+          {upperParticles.map((id) => (
+            <SnowflakeParticle key={`load-snow-${id}`} />
+          ))}
+        </div>
+        <p className="wc-video-loading__text">Loading {displayPct}%</p>
+      </div>
+
       <div className="wc-track">
         <div
           className={`wc-track__inner ${isTransitioning ? "wc-track__inner--transitioning" : ""}`}
@@ -841,15 +848,11 @@ export default function App() {
                 className="wc-canvas"
                 ref={videoRef}
                 src="/car.mp4"
-                autoPlay
                 muted
                 playsInline
                 preload="auto"
                 aria-label="Landing video"
               />
-              <div className={`wc-video-loading ${loaderHidden ? "is-hidden" : ""}`}>
-                <p className="wc-video-loading__text">Loading {displayPct}%</p>
-              </div>
 
               <div className={`wc-hero ${heroVisible ? "is-visible" : ""}`} ref={heroRef}>
                 <div className="wc-hero__content">
@@ -893,9 +896,8 @@ export default function App() {
           page once its sequence finishes, instead of joining the
           horizontal landing/journey track. ---- */}
       <div
-        className={`wc-rsvp-overlay ${rsvpOpen ? "wc-rsvp-overlay--open" : ""} ${
-          rsvpTransitioning ? "wc-rsvp-overlay--transitioning" : ""
-        }`}
+        className={`wc-rsvp-overlay ${rsvpOpen ? "wc-rsvp-overlay--open" : ""} ${rsvpTransitioning ? "wc-rsvp-overlay--transitioning" : ""
+          }`}
         onWheel={handleRsvpWheel}
         onTouchStart={handleRsvpTouchStart}
         onTouchMove={handleRsvpTouchMove}
