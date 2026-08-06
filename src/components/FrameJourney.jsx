@@ -1214,7 +1214,7 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
 
                 <div className="fj-parents__divider" />
 
-                <p className="fj-parents__date">On Saturday, 24th August, 2026</p>
+                <p className="fj-parents__date">On Monday, 24th August, 2026</p>
                 <p className="fj-parents__time">at 10:30 am</p>
 
                 <p className="fj-parents__compliments">
