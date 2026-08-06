@@ -9,8 +9,8 @@ import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react
 // advancing the welcome sequence. They never blend/crossfade — it's a hard
 // handoff at the boundary, and scrolling back up unwinds welcome -> primary
 // in the same way.
-const PRIMARY_TOTAL_FRAMES = 190;
-const PRIMARY_FRAME_PATH = (i) => `/images/frame_${String(i).padStart(2, "0")}.webp`;
+const PRIMARY_TOTAL_FRAMES = 166;
+const PRIMARY_FRAME_PATH = (i) => `/images/frame_${String(i + 24).padStart(2, "0")}.webp`;
 
 const WELCOME_TOTAL_FRAMES = 240;
 const WELCOME_FRAME_PATH = (i) => `/welcome/frame_${String(i).padStart(2, "0")}.webp`;
@@ -18,8 +18,8 @@ const WELCOME_FRAME_PATH = (i) => `/welcome/frame_${String(i).padStart(2, "0")}.
 // How much vertical scroll room (inside this panel's own internal scroll
 // area) drives each sequence. Total internal scroll travel is the sum of
 // the two.
-const PRIMARY_SECTION_VH = 400;
-const WELCOME_SECTION_VH = 400;
+const PRIMARY_SECTION_VH = 250;
+const WELCOME_SECTION_VH = 250;
 const TOTAL_SECTION_VH = PRIMARY_SECTION_VH + WELCOME_SECTION_VH;
 
 // ---- Cloud/snow closeup transition, centered exactly on the primary ->
@@ -110,8 +110,8 @@ function computeVenueStyle(progress) {
 // All frame numbers below refer to the PRIMARY sequence only — the
 // schedule strip, and everything else in this block, never appears during
 // the welcome phase.
-const SCHEDULE_START_FRAME = 50;
-const SCHEDULE_END_FRAME = 100;
+const SCHEDULE_START_FRAME = 26;
+const SCHEDULE_END_FRAME = 76;
 const SCHEDULE_FADE_FRAMES = 8; // frames over which it fades in/out at each end
 
 // Generic helper: returns 0 outside [startFrame, endFrame], ramps 0->1 over

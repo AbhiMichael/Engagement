@@ -36,9 +36,9 @@ const ASSET_IMAGES = [
 // here — during the landing-page loading screen — means the browser already
 // has them cached by the time the visitor reaches that page, instead of
 // FrameJourney having to fetch them itself on first paint.
-const JOURNEY_TOTAL_FRAMES = 190;
+const JOURNEY_TOTAL_FRAMES = 166;
 const JOURNEY_FRAME_PATH = (i) =>
-  `/images/frame_${String(i).padStart(2, "0")}.webp`;
+  `/images/frame_${String(i + 24).padStart(2, "0")}.webp`;
 const JOURNEY_FRAME_IMAGES = Array.from(
   { length: JOURNEY_TOTAL_FRAMES },
   (_, idx) => JOURNEY_FRAME_PATH(idx + 1),
