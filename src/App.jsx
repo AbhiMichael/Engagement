@@ -36,7 +36,7 @@ const ASSET_IMAGES = [
 // here — during the landing-page loading screen — means the browser already
 // has them cached by the time the visitor reaches that page, instead of
 // FrameJourney having to fetch them itself on first paint.
-const JOURNEY_TOTAL_FRAMES = 240;
+const JOURNEY_TOTAL_FRAMES = 190;
 const JOURNEY_FRAME_PATH = (i) =>
   `/images/frame_${String(i).padStart(2, "0")}.webp`;
 const JOURNEY_FRAME_IMAGES = Array.from(
@@ -418,8 +418,14 @@ export default function App() {
   function handleRsvpWheel(e) {
     if (!rsvpOpen) return;
     const panel = e.currentTarget;
+    const maxScroll = panel.scrollHeight - panel.clientHeight;
+    const atBottom = panel.scrollTop >= maxScroll - 2;
+
     if (panel.scrollTop <= 0 && e.deltaY < RSVP_BACK_WHEEL_THRESHOLD) {
       closeRsvp();
+    } else if (atBottom && e.deltaY > FORWARD_WHEEL_THRESHOLD) {
+      closeRsvp();
+      slideToLanding();
     }
   }
   function handleRsvpTouchStart(e) {
@@ -428,9 +434,16 @@ export default function App() {
   function handleRsvpTouchMove(e) {
     if (!rsvpOpen || rsvpTouchStartYRef.current == null) return;
     const panel = e.currentTarget;
+    const maxScroll = panel.scrollHeight - panel.clientHeight;
+    const atBottom = panel.scrollTop >= maxScroll - 2;
     const dy = e.touches[0].clientY - rsvpTouchStartYRef.current;
+
     if (panel.scrollTop <= 0 && dy > RSVP_BACK_TOUCH_THRESHOLD) {
       closeRsvp();
+      rsvpTouchStartYRef.current = null;
+    } else if (atBottom && -dy > FORWARD_TOUCH_THRESHOLD) {
+      closeRsvp();
+      slideToLanding();
       rsvpTouchStartYRef.current = null;
     }
   }

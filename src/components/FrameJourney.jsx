@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react
 // advancing the welcome sequence. They never blend/crossfade — it's a hard
 // handoff at the boundary, and scrolling back up unwinds welcome -> primary
 // in the same way.
-const PRIMARY_TOTAL_FRAMES = 240;
+const PRIMARY_TOTAL_FRAMES = 190;
 const PRIMARY_FRAME_PATH = (i) => `/images/frame_${String(i).padStart(2, "0")}.webp`;
 
 const WELCOME_TOTAL_FRAMES = 240;
@@ -605,7 +605,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           width: 100%;
           height: 100%;
           display: block;
-          transition: filter 0.08s linear, transform 0.08s linear;
         }
 
         .fj-snow-layer {
@@ -613,7 +612,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           inset: 0;
           pointer-events: none;
           overflow: hidden;
-          transition: opacity 0.12s linear;
         }
 
         /* Cloud/snow closeup transition between the primary and welcome
@@ -626,7 +624,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           position: absolute;
           inset: -12%;
           pointer-events: none;
-          transition: opacity 0.08s linear;
           filter: blur(22px);
           background:
             radial-gradient(circle at 22% 32%, rgba(255,255,255,0.98) 0%, rgba(255,255,255,0.85) 22%, rgba(235,244,255,0.5) 46%, rgba(235,244,255,0) 68%),
@@ -655,7 +652,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           box-sizing: border-box;
           pointer-events: none;
           transform-origin: top center;
-          transition: top 0.08s linear, left 0.08s linear, opacity 0.12s linear;
         }
         .fj-venue__leaves {
           display: flex;
@@ -779,10 +775,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           transform: translateY(0);
         }
 
-        /* Schedule strip: opacity is driven directly by the current frame
-           (see computeScheduleOpacity) — fades in near frame_50, holds,
-           fades out near frame_120. The short transition just smooths
-           between per-scroll-tick opacity updates. */
         .fj-schedule {
           position: absolute;
           left: 50%;
@@ -791,7 +783,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           transform: translate(-50%, -50%);
           pointer-events: none;
           text-align: center;
-          transition: opacity 0.12s linear;
         }
         .fj-schedule__title-row {
           display: flex;
@@ -864,7 +855,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           height: auto;
           transform: translate(-50%, -68%);
           filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
-          transition: left 0.05s linear;
         }
 
         /* Parents-of-the-couple text, shown near the end of the primary
@@ -882,7 +872,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           width: min(90vw, 640px);
           pointer-events: none;
           text-align: center;
-          transition: opacity 0.12s linear;
         }
         .fj-parents__invited {
           font-family: 'Cormorant Garamond', Georgia, serif;
@@ -988,7 +977,6 @@ export default function FrameJourney({ active = false, onBack, onNext }) {
           transform: translateX(-50%);
           width: min(90vw, 520px);
           pointer-events: none;
-          transition: opacity 0.15s linear;
         }
         .fj-thanks__card {
           position: relative;
